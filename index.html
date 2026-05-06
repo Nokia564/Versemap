@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verse Maps — Plataforma Modular</title>
+  <link href="https://unpkg.com/maplibre-gl@4.5.0/dist/maplibre-gl.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --red:    #E63946;
+      --black:  #0a0a0a;
+      --panel:  rgba(10,10,10,0.9);
+      --border: rgba(255,255,255,0.08);
+      --text:   #f0ece4;
+      --muted:  rgba(240,236,228,0.45);
+      --green:  #06D6A0;
+      --accent: #FFD166;
+      --blue:   #118AB2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Syne', sans-serif; background: var(--black); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+    /* ── TOPBAR ── */
+    #topbar {
+      position: relative; z-index: 200;
+      display: flex; align-items: center;
+      height: 52px; background: var(--black);
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; padding: 0 20px; border-right: 1px solid var(--border); height: 100%; text-decoration: none; }
+    .logo-mark { width: 28px; height: 28px; background: var(--red); border-radius: 6px; display: grid; place-items: center; font-size: 14px; }
+    .logo-text { font-size: 15px; font-weight: 800; color: var(--text); letter-spacing: -0.3px; }
+    .logo-text span { color: var(--red); }
+    .tab-btn { height: 100%; padding: 0 18px; border: none; background: transparent; color: var(--muted); font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; border-right: 1px solid var(--border); transition: color .2s, background .2s; display: flex; align-items: center; gap: 7px; }
+    .tab-btn:hover { color: var(--text); background: rgba(255,255,255,.04); }
+    .tab-btn.active { color: var(--text); background: rgba(230,57,70,.08); border-bottom: 2px solid var(--red); }
+    .topbar-right { margin-left: auto; display: flex; align-items: center; height: 100%; }
+    .topbar-btn { height: 100%; padding: 0 16px; border: none; background: transparent; color: var(--muted); font-family: 'Space Mono', monospace; font-size: 11px; cursor: pointer; border-left: 1px solid var(--border); transition: color .2s, background .2s; display: flex; align-items: center; gap: 6px; }
+    .topbar-btn:hover { color: var(--text); background: rgba(255,255,255,.04); }
+    .status-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* ── LAYOUT ── */
+    #workspace { flex: 1; display: flex; overflow: hidden; }
+
+    /* ── SIDEBAR ── */
+    #sidebar { width: 296px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; transition: width .3s cubic-bezier(.4,0,.2,1); backdrop-filter: blur(20px); }
+    #sidebar.collapsed { width: 0; }
+    .sidebar-scroll { overflow-y: auto; flex: 1; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.1) transparent; }
+    .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 2px; }
+
+    .search-wrap { padding: 12px; border-bottom: 1px solid var(--border); position: relative; }
+    .search-icon { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; pointer-events: none; }
+    .search-input { width: 100%; background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px 8px 32px; color: var(--text); font-family: 'Space Mono', monospace; font-size: 11px; outline: none; transition: border-color .2s, background .2s; }
+    .search-input:focus { border-color: rgba(230,57,70,.5); background: rgba(255,255,255,.09); }
+
+    .sidebar-section { border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; cursor: pointer; user-select: none; transition: background .15s; }
+    .section-header:hover { background: rgba(255,255,255,.03); }
+    .section-title { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+    .section-arrow { font-size: 10px; color: var(--muted); transition: transform .2s; }
+    .section-arrow.open { transform: rotate(180deg); }
+    .section-body { padding: 4px 12px 12px; display: none; }
+    .section-body.open { display: block; }
+
+    .plugin-item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-radius: 8px; transition: background .15s; cursor: pointer; }
+    .plugin-item:hover { background: rgba(255,255,255,.04); }
+    .plugin-icon { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; flex-shrink: 0; }
+    .plugin-info { flex: 1; min-width: 0; }
+    .plugin-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .plugin-desc { font-size: 10px; color: var(--muted); font-family: 'Space Mono', monospace; }
+    .toggle { width: 32px; height: 18px; background: rgba(255,255,255,.12); border-radius: 9px; position: relative; cursor: pointer; transition: background .2s; flex-shrink: 0; border: none; }
+    .toggle::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .2s; }
+    .toggle.on { background: var(--red); }
+    .toggle.on::after { left: 17px; }
+
+    .loc-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 4px; border-radius: 8px; cursor: pointer; transition: background .15s; }
+    .loc-item:hover { background: rgba(255,255,255,.04); }
+    .loc-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+    .loc-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .loc-meta { font-size: 10px; color: var(--muted); font-family: 'Space Mono', monospace; }
+
+    .style-pills { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+    .style-pill { padding: 5px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); color: var(--muted); background: transparent; font-family: 'Syne', sans-serif; letter-spacing: .5px; transition: all .15s; }
+    .style-pill:hover { color: var(--text); border-color: rgba(255,255,255,.2); }
+    .style-pill.active { color: var(--black); background: var(--text); border-color: var(--text); }
+
+    .add-loc-btn { width: calc(100% - 8px); margin: 4px 4px 0; padding: 8px; background: rgba(230,57,70,.1); border: 1px dashed rgba(230,57,70,.3); border-radius: 8px; color: var(--red); font-family: 'Syne', sans-serif; font-size: 11px; font-weight: 700; cursor: pointer; transition: background .2s, border-color .2s; }
+    .add-loc-btn:hover { background: rgba(230,57,70,.18); border-color: rgba(230,57,70,.6); }
+
+    .sidebar-footer { margin-top: auto; padding: 12px; border-top: 1px solid var(--border); }
+    .stats-row { display: flex; gap: 8px; }
+    .stat-chip { flex: 1; background: rgba(255,255,255,.05); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+    .stat-num { font-size: 18px; font-weight: 800; color: var(--text); display: block; }
+    .stat-label { font-size: 9px; font-family: 'Space Mono', monospace; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+    /* ── MAP ── */
+    #map-wrap { flex: 1; position: relative; overflow: hidden; }
+    #map { width: 100%; height: 100%; }
+
+    /* ── FLOAT CONTROLS ── */
+    .map-controls { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); z-index: 100; display: flex; flex-direction: column; gap: 4px; }
+    .ctrl-btn { width: 36px; height: 36px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font-size: 14px; cursor: pointer; display: grid; place-items: center; transition: background .15s, color .15s, border-color .15s; backdrop-filter: blur(16px); }
+    .ctrl-btn:hover { color: var(--text); background: rgba(255,255,255,.1); }
+    .ctrl-btn.active { color: var(--red); border-color: rgba(230,57,70,.4); background: rgba(230,57,70,.1); }
+    .ctrl-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+    /* ── BOTTOMBAR ── */
+    #bottombar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 100; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 16px; display: flex; align-items: center; gap: 20px; backdrop-filter: blur(20px); font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); }
+    .coord-label { color: var(--red); font-weight: 700; margin-right: 4px; }
+    #zoom-badge { background: rgba(255,255,255,.07); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; color: var(--text); }
+
+    /* ── TOAST ── */
+    #toast-wrap { position: fixed; bottom: 70px; right: 16px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+    .toast { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--green); border-radius: 10px; padding: 10px 14px; font-size: 12px; color: var(--text); backdrop-filter: blur(20px); animation: toastIn .3s ease, toastOut .3s ease 2.5s forwards; min-width: 200px; }
+    .toast.warn { border-left-color: var(--accent); }
+    .toast.err  { border-left-color: var(--red); }
+    @keyframes toastIn  { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:none; } }
+    @keyframes toastOut { from { opacity:1; } to { opacity:0; pointer-events:none; } }
+
+    /* ── MODAL ── */
+    #modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 500; display: none; place-items: center; backdrop-filter: blur(4px); }
+    #modal-overlay.open { display: grid; }
+    .modal { background: #141414; border: 1px solid var(--border); border-radius: 16px; padding: 28px; width: 380px; max-width: 90vw; }
+    .modal-title { font-size: 18px; font-weight: 800; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+    .modal-title span { color: var(--red); }
+    .field-group { margin-bottom: 14px; }
+    .field-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; display: block; font-family: 'Space Mono', monospace; }
+    .field-input { width: 100%; background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; color: var(--text); font-family: 'Space Mono', monospace; font-size: 12px; outline: none; transition: border-color .2s; }
+    .field-input:focus { border-color: var(--red); }
+    .field-row { display: flex; gap: 8px; }
+    .field-row .field-group { flex: 1; }
+    .color-swatches { display: flex; gap: 6px; }
+    .swatch { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: border-color .15s, transform .15s; }
+    .swatch:hover { transform: scale(1.1); }
+    .swatch.selected { border-color: #fff; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+    .btn-cancel { flex: 1; padding: 10px; background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s; }
+    .btn-cancel:hover { background: rgba(255,255,255,.1); color: var(--text); }
+    .btn-save { flex: 1; padding: 10px; background: var(--red); border: none; border-radius: 8px; color: #fff; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: opacity .15s; }
+    .btn-save:hover { opacity: .85; }
+
+    /* MapLibre overrides */
+    .maplibregl-ctrl-logo, .maplibregl-ctrl-attrib { display: none !important; }
+    .maplibregl-popup-content { background: #141414 !important; color: var(--text) !important; border: 1px solid var(--border) !important; border-radius: 10px !important; font-family: 'Syne', sans-serif !important; padding: 12px 14px !important; box-shadow: 0 8px 32px rgba(0,0,0,.5) !important; min-width: 160px; }
+    .maplibregl-popup-tip { display: none; }
+    .maplibregl-popup-close-button { color: var(--muted) !important; font-size: 18px !important; top: 6px !important; right: 8px !important; }
+    .popup-name { font-size: 14px; font-weight: 800; margin-bottom: 2px; }
+    .popup-meta { font-size: 11px; color: var(--muted); font-family: 'Space Mono', monospace; }
+    .popup-coords { font-size: 10px; color: var(--muted); font-family: 'Space Mono', monospace; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+    .popup-tag { display: inline-block; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 2px 7px; border-radius: 20px; margin-top: 6px; font-family: 'Space Mono', monospace; }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <a class="logo" href="#">
+    <div class="logo-mark">🌍</div>
+    <div class="logo-text">Verse <span>Maps</span></div>
+  </a>
+  <button class="tab-btn active">🗺 Mapa</button>
+  <button class="tab-btn">🔌 Plugins</button>
+  <button class="tab-btn">📊 Dados</button>
+  <button class="tab-btn">⚙️ Config</button>
+  <div class="topbar-right">
+    <button class="topbar-btn" id="btn-sidebar">☰ Painel</button>
+    <button class="topbar-btn" id="btn-export">⬇ Exportar</button>
+    <button class="topbar-btn" id="btn-import-trigger">⬆ Importar</button>
+    <input type="file" id="import-input" accept=".json" style="display:none" />
+    <div class="topbar-btn"><span class="status-dot"></span> Online</div>
+  </div>
+</div>
+
+<div id="workspace">
+  <div id="sidebar">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="search-input" id="search-input" type="text" placeholder="Buscar locais…" />
+    </div>
+    <div class="sidebar-scroll">
+
+      <div class="sidebar-section">
+        <div class="section-header" id="hdr-locais">
+          <span class="section-title">📍 Locais</span>
+          <span class="section-arrow open" id="arrow-locais">▾</span>
+        </div>
+        <div class="section-body open" id="body-locais">
+          <div id="loc-list"></div>
+          <button class="add-loc-btn" id="btn-add-loc">+ Adicionar local</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header" id="hdr-estilo">
+          <span class="section-title">🎨 Estilo do Mapa</span>
+          <span class="section-arrow open" id="arrow-estilo">▾</span>
+        </div>
+        <div class="section-body open" id="body-estilo">
+          <div class="style-pills">
+            <button class="style-pill active" data-style="satellite">Satélite</button>
+            <button class="style-pill" data-style="streets">Ruas</button>
+            <button class="style-pill" data-style="dark">Dark</button>
+            <button class="style-pill" data-style="topo">Topo</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header" id="hdr-plugins">
+          <span class="section-title">🔌 Plugins</span>
+          <span class="section-arrow open" id="arrow-plugins">▾</span>
+        </div>
+        <div class="section-body open" id="body-plugins">
+          <div id="plugin-list"></div>
+        </div>
+      </div>
+
+    </div>
+    <div class="sidebar-footer">
+      <div class="stats-row">
+        <div class="stat-chip"><span class="stat-num" id="stat-locais">0</span><span class="stat-label">Locais</span></div>
+        <div class="stat-chip"><span class="stat-num" id="stat-plugins">0</span><span class="stat-label">Plugins</span></div>
+        <div class="stat-chip"><span class="stat-num" id="stat-zoom">4</span><span class="stat-label">Zoom</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+    <div class="map-controls">
+      <button class="ctrl-btn" id="ctrl-zoom-in" title="Zoom +">＋</button>
+      <button class="ctrl-btn" id="ctrl-zoom-out" title="Zoom -">－</button>
+      <div class="ctrl-sep"></div>
+      <button class="ctrl-btn" id="ctrl-fit" title="Centralizar">⊕</button>
+      <button class="ctrl-btn" id="ctrl-3d"  title="3D">⬡</button>
+      <div class="ctrl-sep"></div>
+      <button class="ctrl-btn" id="ctrl-north" title="Norte">🧭</button>
+      <button class="ctrl-btn" id="ctrl-ruler" title="Régua">📐</button>
+      <button class="ctrl-btn" id="ctrl-export-png" title="Exportar PNG">🖼</button>
+    </div>
+    <div id="bottombar">
+      <span><span class="coord-label">LAT</span><span id="coord-lat">—</span></span>
+      <span><span class="coord-label">LNG</span><span id="coord-lng">—</span></span>
+      <span><span class="coord-label">ZOOM</span><span id="zoom-badge">4</span></span>
+      <span><span class="coord-label">PITCH</span><span id="coord-pitch">0°</span></span>
+    </div>
+  </div>
+</div>
+
+<div id="toast-wrap"></div>
+
+<div id="modal-overlay">
+  <div class="modal">
+    <div class="modal-title">📍 <span>Novo Local</span></div>
+    <div class="field-group"><label class="field-label">Nome</label><input class="field-input" id="f-nome" type="text" placeholder="Ex: Loja Centro" /></div>
+    <div class="field-group"><label class="field-label">Descrição</label><input class="field-input" id="f-desc" type="text" placeholder="Ex: São Paulo — SP" /></div>
+    <div class="field-group"><label class="field-label">Categoria</label><input class="field-input" id="f-cat" type="text" placeholder="Ex: Loja, Depósito, Filial…" /></div>
+    <div class="field-row">
+      <div class="field-group"><label class="field-label">Latitude</label><input class="field-input" id="f-lat" type="number" step="any" placeholder="-23.5505" /></div>
+      <div class="field-group"><label class="field-label">Longitude</label><input class="field-input" id="f-lng" type="number" step="any" placeholder="-46.6333" /></div>
+    </div>
+    <div class="field-group"><label class="field-label">Cor</label><div class="color-swatches" id="color-swatches"></div></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="btn-modal-cancel">Cancelar</button>
+      <button class="btn-save"   id="btn-modal-save">Salvar Local</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.5.0/dist/maplibre-gl.js"></script>
+<script type="module">
+// ─── Imports do SDK ────────────────────────────────────
+import { PluginManager }   from './src/core/PluginManager.js';
+import { LocationStore }   from './src/core/LocationStore.js';
+import HeatmapPlugin       from './src/plugins/HeatmapPlugin.js';
+import Terrain3DPlugin     from './src/plugins/Terrain3DPlugin.js';
+import RadiusPlugin        from './src/plugins/RadiusPlugin.js';
+import RulerPlugin         from './src/plugins/RulerPlugin.js';
+import ExportPNGPlugin     from './src/plugins/ExportPNGPlugin.js';
+import initialLocations    from './src/data/locations.json' assert { type: 'json' };
+
+// ─── Map styles ────────────────────────────────────────
+const STYLES = {
+  satellite: {
+    version: 8,
+    sources: {
+      sat:     { type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256 },
+      terrain: { type:'raster-dem', url:'https://demotiles.maplibre.org/terrain-tiles/tiles.json' }
+    },
+    layers:  [{ id:'sat', type:'raster', source:'sat' }],
+    terrain: { source:'terrain', exaggeration:1.5 }
+  },
+  streets: { version:8, sources:{ osm:{ type:'raster', tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize:256 } }, layers:[{ id:'osm', type:'raster', source:'osm' }] },
+  dark:    { version:8, sources:{ dark:{ type:'raster', tiles:['https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}@2x.png'], tileSize:256 } }, layers:[{ id:'dark', type:'raster', source:'dark' }] },
+  topo:    { version:8, sources:{ topo:{ type:'raster', tiles:['https://tile.opentopomap.org/{z}/{x}/{y}.png'], tileSize:256 } }, layers:[{ id:'topo', type:'raster', source:'topo' }] },
+};
+
+// ─── Map ───────────────────────────────────────────────
+const map = new maplibregl.Map({
+  container: 'map',
+  style: STYLES.satellite,
+  center: [-52, -15],
+  zoom: 4, pitch: 60, antialias: true,
+});
+
+// ─── Store ─────────────────────────────────────────────
+const store = new LocationStore(initialLocations);
+
+// ─── Plugin Manager ────────────────────────────────────
+const pm = new PluginManager(map);
+pm.register(HeatmapPlugin,   { source: 'vm-data' })
+  .register(Terrain3DPlugin, { exaggeration: 1.5 })
+  .register(RadiusPlugin)
+  .register(RulerPlugin)
+  .register(ExportPNGPlugin);
+
+// ─── Map source for plugins that use 'vm-data' ─────────
+map.on('load', async () => {
+  // GeoJSON source usada pelo HeatmapPlugin e futuros plugins
+  map.addSource('vm-data', { type:'geojson', data: store.toGeoJSON() });
+
+  // Sincroniza store → source
+  store.on('change', () => {
+    map.getSource('vm-data')?.setData(store.toGeoJSON());
+  });
+
+  // Ativa Terrain3D por padrão
+  await pm.enable('terrain3d');
+
+  renderMarkers();
+  renderPluginList();
+  renderLocList();
+  fitAll();
+  updateStats();
+});
+
+// ─── Markers ───────────────────────────────────────────
+let markers = [];
+function renderMarkers() {
+  markers.forEach(m => m.remove());
+  markers = store.all().map(loc => {
+    const el = document.createElement('div');
+    el.style.cssText = `width:13px;height:13px;border-radius:50%;background:${loc.cor};border:2px solid rgba(255,255,255,.8);cursor:pointer;transition:transform .15s;box-shadow:0 0 0 3px ${loc.cor}44`;
+    el.onmouseenter = () => el.style.transform = 'scale(1.6)';
+    el.onmouseleave = () => el.style.transform = '';
+    const popup = new maplibregl.Popup({ offset:12, closeButton:true, maxWidth:'240px' })
+      .setHTML(`<div class="popup-name">${loc.nome}</div><div class="popup-meta">${loc.desc}</div><span class="popup-tag" style="background:${loc.cor}22;color:${loc.cor}">${loc.cat}</span><div class="popup-coords">📍 ${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}</div>`);
+    return new maplibregl.Marker({ element: el })
+      .setLngLat([loc.lng, loc.lat])
+      .setPopup(popup)
+      .addTo(map);
+  });
+}
+store.on('change', () => { renderMarkers(); renderLocList(); updateStats(); });
+
+// ─── Location list ─────────────────────────────────────
+function renderLocList(q = '') {
+  const list = q ? store.search(q) : store.all();
+  const el = document.getElementById('loc-list');
+  el.innerHTML = list.map(l => `
+    <div class="loc-item" onclick="window._flyTo(${l.lat},${l.lng})">
+      <div class="loc-dot" style="background:${l.cor}"></div>
+      <div><div class="loc-name">${l.nome}</div><div class="loc-meta">${l.desc} · ${l.cat}</div></div>
+    </div>`).join('') || '<div style="color:var(--muted);font-size:11px;padding:8px 4px">Sem resultados</div>';
+}
+window._flyTo = (lat, lng) => map.flyTo({ center:[lng,lat], zoom:12, pitch:50, duration:1200, essential:true });
+document.getElementById('search-input').oninput = e => renderLocList(e.target.value);
+
+// ─── Plugin list ───────────────────────────────────────
+const PLUGIN_COLORS = { heatmap:'#F97316', terrain3d:'#06D6A0', radius:'#118AB2', ruler:'#FFD166', 'export-png':'#EC4899' };
+function renderPluginList() {
+  const list = pm.list();
+  document.getElementById('plugin-list').innerHTML = list.map(p => `
+    <div class="plugin-item">
+      <div class="plugin-icon" style="background:${PLUGIN_COLORS[p.id] ?? '#fff'}22">${p.icon}</div>
+      <div class="plugin-info">
+        <div class="plugin-name">${p.label}</div>
+        <div class="plugin-desc">${p.description}</div>
+      </div>
+      <button class="toggle ${p.enabled?'on':''}" id="ptog-${p.id}" onclick="window._togglePlugin('${p.id}')"></button>
+    </div>`).join('');
+  updateStats();
+}
+window._togglePlugin = async (id) => {
+  await pm.toggle(id);
+  renderPluginList();
+  toast(`Plugin "${id}" ${pm.isEnabled(id) ? 'ativado ✅' : 'desativado'}`);
+};
+pm.on('enable',  () => { renderPluginList(); updateStats(); });
+pm.on('disable', () => { renderPluginList(); updateStats(); });
+
+// ─── Stats ─────────────────────────────────────────────
+function updateStats() {
+  document.getElementById('stat-locais').textContent  = store.all().length;
+  document.getElementById('stat-plugins').textContent = pm.list().filter(p=>p.enabled).length;
+}
+
+// ─── Fit all ───────────────────────────────────────────
+function fitAll() {
+  const locs = store.all();
+  if (!locs.length) return;
+  const bounds = new maplibregl.LngLatBounds();
+  locs.forEach(l => bounds.extend([l.lng, l.lat]));
+  map.fitBounds(bounds, { padding:80, pitch:55, duration:1500, essential:true });
+}
+
+// ─── Map style switcher ────────────────────────────────
+let currentStyle = 'satellite';
+document.querySelectorAll('.style-pill').forEach(btn => {
+  btn.onclick = () => {
+    const s = btn.dataset.style;
+    if (s === currentStyle) return;
+    currentStyle = s;
+    document.querySelectorAll('.style-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    map.setStyle(STYLES[s]);
+    map.once('styledata', () => {
+      map.addSource('vm-data', { type:'geojson', data: store.toGeoJSON() });
+      if (pm.isEnabled('terrain3d')) pm.get('terrain3d')?.init();
+      if (pm.isEnabled('heatmap'))   pm.get('heatmap')?.init();
+      renderMarkers();
+      toast(`Estilo: ${s} 🎨`);
+    });
+  };
+});
+
+// ─── Section toggles ───────────────────────────────────
+['locais','estilo','plugins'].forEach(id => {
+  document.getElementById('hdr-' + id).onclick = () => {
+    document.getElementById('body-' + id).classList.toggle('open');
+    document.getElementById('arrow-' + id).classList.toggle('open');
+  };
+});
+
+// ─── Sidebar ───────────────────────────────────────────
+document.getElementById('btn-sidebar').onclick = () =>
+  document.getElementById('sidebar').classList.toggle('collapsed');
+
+// ─── Modal ─────────────────────────────────────────────
+const COLORS = ['#E63946','#FFD166','#06D6A0','#118AB2','#A855F7','#F97316','#EC4899','#FFFFFF'];
+let selectedColor = COLORS[0];
+
+function buildSwatches() {
+  document.getElementById('color-swatches').innerHTML = COLORS.map(c =>
+    `<div class="swatch ${c===selectedColor?'selected':''}" style="background:${c}" onclick="window._selColor('${c}')"></div>`
+  ).join('');
+}
+window._selColor = c => { selectedColor = c; buildSwatches(); };
+
+function openModal(lat='', lng='') {
+  ['f-nome','f-desc','f-cat'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-lat').value = lat;
+  document.getElementById('f-lng').value = lng;
+  buildSwatches();
+  document.getElementById('modal-overlay').classList.add('open');
+  setTimeout(() => document.getElementById('f-nome').focus(), 80);
+}
+function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+document.getElementById('btn-add-loc').onclick  = () => openModal();
+document.getElementById('btn-modal-cancel').onclick = closeModal;
+document.getElementById('modal-overlay').onclick = e => { if (e.target.id === 'modal-overlay') closeModal(); };
+
+document.getElementById('btn-modal-save').onclick = () => {
+  const nome = document.getElementById('f-nome').value.trim();
+  const desc = document.getElementById('f-desc').value.trim();
+  const cat  = document.getElementById('f-cat').value.trim();
+  const lat  = parseFloat(document.getElementById('f-lat').value);
+  const lng  = parseFloat(document.getElementById('f-lng').value);
+  if (!nome)             { toast('Informe o nome do local','warn'); return; }
+  if (isNaN(lat)||isNaN(lng)) { toast('Coordenadas inválidas','err'); return; }
+  const loc = store.add({ nome, desc, cat, lat, lng, cor: selectedColor });
+  closeModal();
+  window._flyTo(lat, lng);
+  toast(`"${loc.nome}" adicionado ✅`);
+};
+
+// Shift+Click to place
+map.on('click', e => {
+  if (e.originalEvent.shiftKey) openModal(e.lngLat.lat.toFixed(6), e.lngLat.lng.toFixed(6));
+});
+
+// ─── Export / Import ───────────────────────────────────
+document.getElementById('btn-export').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([store.toJSON()], { type:'application/json' }));
+  a.download = 'versemaps-locais.json';
+  a.click();
+  toast('Exportado ⬇');
+};
+document.getElementById('btn-import-trigger').onclick = () =>
+  document.getElementById('import-input').click();
+document.getElementById('import-input').onchange = e => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      store.clear();
+      (Array.isArray(data) ? data : data.locations ?? []).forEach(l => store.add(l));
+      fitAll();
+      toast(`${store.all().length} locais importados ✅`);
+    } catch { toast('Erro ao importar JSON','err'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+};
+
+// ─── Controls ──────────────────────────────────────────
+document.getElementById('ctrl-zoom-in').onclick  = () => map.zoomIn();
+document.getElementById('ctrl-zoom-out').onclick = () => map.zoomOut();
+document.getElementById('ctrl-fit').onclick      = fitAll;
+document.getElementById('ctrl-north').onclick    = () => map.resetNorthPitch();
+
+let is3D = true;
+document.getElementById('ctrl-3d').onclick = async () => {
+  is3D = !is3D;
+  document.getElementById('ctrl-3d').classList.toggle('active', is3D);
+  const plugin = pm.get('terrain3d');
+  if (plugin) plugin.toggle();
+  else if (is3D) await pm.enable('terrain3d');
+  map.easeTo({ pitch: is3D ? 60 : 0, duration: 600 });
+  toast(is3D ? 'Terreno 3D ativado ⬡' : 'Vista 2D');
+};
+
+document.getElementById('ctrl-ruler').onclick = async () => {
+  const btn = document.getElementById('ctrl-ruler');
+  if (!pm.isEnabled('ruler')) {
+    await pm.enable('ruler');
+    renderPluginList();
+  }
+  const ruler = pm.get('ruler');
+  ruler.toggle();
+  btn.classList.toggle('active');
+  toast(btn.classList.contains('active') ? 'Régua ativa — clique para medir 📐' : 'Régua desativada');
+};
+
+document.getElementById('ctrl-export-png').onclick = async () => {
+  if (!pm.isEnabled('export-png')) await pm.enable('export-png');
+  pm.get('export-png').export('versemaps-' + Date.now());
+  toast('Exportando PNG 🖼…');
+};
+
+// ─── Bottombar updates ─────────────────────────────────
+map.on('mousemove', e => {
+  document.getElementById('coord-lat').textContent = e.lngLat.lat.toFixed(4);
+  document.getElementById('coord-lng').textContent = e.lngLat.lng.toFixed(4);
+});
+map.on('zoom', () => {
+  const z = map.getZoom().toFixed(1);
+  document.getElementById('zoom-badge').textContent = z;
+  document.getElementById('stat-zoom').textContent  = z;
+});
+map.on('pitch', () => {
+  document.getElementById('coord-pitch').textContent = map.getPitch().toFixed(0) + '°';
+});
+
+// ─── Toast ─────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const wrap = document.getElementById('toast-wrap');
+  const t = document.createElement('div');
+  t.className = `toast ${type === 'warn' ? 'warn' : type === 'err' ? 'err' : ''}`;
+  t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ─── Keyboard ──────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape')                           closeModal();
+  if (e.key === 'n' && (e.ctrlKey||e.metaKey))     { e.preventDefault(); openModal(); }
+  if (e.key === 'f' && (e.ctrlKey||e.metaKey))     { e.preventDefault(); document.getElementById('search-input').focus(); }
+});
+</script>
+</body>
+</html>
